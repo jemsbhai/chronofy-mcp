@@ -1,0 +1,42 @@
+{
+  "name": "explain_validity",
+  "arguments": {
+    "as_of": "2026-05-12T17:59:00Z",
+    "valid_at": "2026-05-12T19:00:00Z",
+    "evidence": [
+      {
+        "id": "tour-v1",
+        "source": "desk",
+        "observed_at": "2026-05-12T16:00:00Z",
+        "known_from": "2026-05-12T16:00:00Z",
+        "valid_from": "2026-05-12T18:30:00Z",
+        "valid_to": "2026-05-12T20:00:00Z",
+        "known_until": "2026-05-12T18:00:00Z"
+      },
+      {
+        "id": "tour-v2",
+        "source": "desk",
+        "observed_at": "2026-05-12T17:58:00Z",
+        "known_from": "2026-05-12T18:00:00Z",
+        "valid_from": "2026-05-12T18:30:00Z",
+        "valid_to": "2026-05-12T20:00:00Z",
+        "published_at": "2026-05-12T17:59:00Z",
+        "source_quality": 0.95
+      },
+      {
+        "id": "tour-extra",
+        "source": "kiosk",
+        "observed_at": "2026-05-12T17:45:00Z",
+        "known_from": "2026-05-12T17:45:00Z",
+        "valid_from": "2026-05-12T18:30:00Z",
+        "valid_to": "2026-05-12T20:00:00Z",
+        "withdrawn_at": "2026-05-12T18:00:00Z"
+      }
+    ],
+    "policy": {
+      "curve": "ttl",
+      "seconds": 14400,
+      "threshold": 0.5
+    }
+  }
+}

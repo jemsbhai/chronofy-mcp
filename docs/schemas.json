@@ -1,0 +1,2105 @@
+{
+  "tools": [
+    {
+      "name": "validate_as_of",
+      "description": "Check observation, publication, knowledge, withdrawal and valid time at two explicit instants. Report eligibility separately from the score and threshold decision.",
+      "inputSchema": {
+        "$defs": {
+          "Evidence": {
+            "additionalProperties": false,
+            "description": "One independently identified version. Both intervals are start-inclusive, end-exclusive.",
+            "properties": {
+              "id": {
+                "description": "Unique version key for this request.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "description": "Opaque provenance label. Use a non-secret alias.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "observed_at": {
+                "description": "Observation time and origin for the age calculation.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Observed At",
+                "type": "string"
+              },
+              "known_from": {
+                "description": "First cutoff at which this version is known.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Known From",
+                "type": "string"
+              },
+              "valid_from": {
+                "description": "First target instant this version applies to.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Valid From",
+                "type": "string"
+              },
+              "published_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Publication instant, if any.",
+                "title": "Published At"
+              },
+              "known_until": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of supersession.",
+                "title": "Known Until"
+              },
+              "valid_to": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "End of applicability.",
+                "title": "Valid To"
+              },
+              "withdrawn_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of retraction.",
+                "title": "Withdrawn At"
+              },
+              "source_quality": {
+                "default": 1.0,
+                "description": "Caller-supplied weight before decay.",
+                "maximum": 1,
+                "minimum": 0,
+                "title": "Source Quality",
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "observed_at",
+              "known_from",
+              "valid_from"
+            ],
+            "title": "Evidence",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Evaluate a bounded batch at two explicit instants with known UTC offsets.",
+        "properties": {
+          "as_of": {
+            "description": "Knowledge cutoff and scoring instant.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "description": "Target of the question, independent of the cutoff.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/$defs/Evidence"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "evidence"
+        ],
+        "title": "Request",
+        "type": "object"
+      },
+      "outputSchema": {
+        "$defs": {
+          "Decision": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "eligible": {
+                "description": "Passes every hard temporal condition.",
+                "title": "Eligible",
+                "type": "boolean"
+              },
+              "score": {
+                "anyOf": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Source-weighted decay score, null if ineligible.",
+                "title": "Score"
+              },
+              "accepted": {
+                "description": "Eligible and at or above the policy threshold.",
+                "title": "Accepted",
+                "type": "boolean"
+              },
+              "reasons": {
+                "description": "All hard failures or the score failure, if any.",
+                "items": {
+                  "enum": [
+                    "observed_after_cutoff",
+                    "published_after_cutoff",
+                    "not_yet_known",
+                    "superseded",
+                    "withdrawn",
+                    "not_yet_valid",
+                    "no_longer_valid",
+                    "ttl_expired",
+                    "zero_quality",
+                    "below_threshold"
+                  ],
+                  "type": "string"
+                },
+                "title": "Reasons",
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "eligible",
+              "score",
+              "accepted",
+              "reasons"
+            ],
+            "title": "Decision",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "format": "date-time",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "chronofy_version": {
+            "title": "Chronofy Version",
+            "type": "string"
+          },
+          "results": {
+            "description": "One decision per record, in request order.",
+            "items": {
+              "$ref": "#/$defs/Decision"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "chronofy_version",
+          "results"
+        ],
+        "title": "Report",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "rank_evidence",
+      "description": "Rank only accepted evidence by source-weighted temporal score. Break ties by ID and apply the limit after filtering. No semantic search.",
+      "inputSchema": {
+        "$defs": {
+          "Evidence": {
+            "additionalProperties": false,
+            "description": "One independently identified version. Both intervals are start-inclusive, end-exclusive.",
+            "properties": {
+              "id": {
+                "description": "Unique version key for this request.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "description": "Opaque provenance label. Use a non-secret alias.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "observed_at": {
+                "description": "Observation time and origin for the age calculation.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Observed At",
+                "type": "string"
+              },
+              "known_from": {
+                "description": "First cutoff at which this version is known.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Known From",
+                "type": "string"
+              },
+              "valid_from": {
+                "description": "First target instant this version applies to.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Valid From",
+                "type": "string"
+              },
+              "published_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Publication instant, if any.",
+                "title": "Published At"
+              },
+              "known_until": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of supersession.",
+                "title": "Known Until"
+              },
+              "valid_to": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "End of applicability.",
+                "title": "Valid To"
+              },
+              "withdrawn_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of retraction.",
+                "title": "Withdrawn At"
+              },
+              "source_quality": {
+                "default": 1.0,
+                "description": "Caller-supplied weight before decay.",
+                "maximum": 1,
+                "minimum": 0,
+                "title": "Source Quality",
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "observed_at",
+              "known_from",
+              "valid_from"
+            ],
+            "title": "Evidence",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "description": "Knowledge cutoff and scoring instant.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "description": "Target of the question, independent of the cutoff.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/$defs/Evidence"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          },
+          "limit": {
+            "default": 64,
+            "description": "Maximum number of ranked IDs.",
+            "maximum": 64,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "evidence"
+        ],
+        "title": "RankRequest",
+        "type": "object"
+      },
+      "outputSchema": {
+        "$defs": {
+          "Decision": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "eligible": {
+                "description": "Passes every hard temporal condition.",
+                "title": "Eligible",
+                "type": "boolean"
+              },
+              "score": {
+                "anyOf": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Source-weighted decay score, null if ineligible.",
+                "title": "Score"
+              },
+              "accepted": {
+                "description": "Eligible and at or above the policy threshold.",
+                "title": "Accepted",
+                "type": "boolean"
+              },
+              "reasons": {
+                "description": "All hard failures or the score failure, if any.",
+                "items": {
+                  "enum": [
+                    "observed_after_cutoff",
+                    "published_after_cutoff",
+                    "not_yet_known",
+                    "superseded",
+                    "withdrawn",
+                    "not_yet_valid",
+                    "no_longer_valid",
+                    "ttl_expired",
+                    "zero_quality",
+                    "below_threshold"
+                  ],
+                  "type": "string"
+                },
+                "title": "Reasons",
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "eligible",
+              "score",
+              "accepted",
+              "reasons"
+            ],
+            "title": "Decision",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "format": "date-time",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "chronofy_version": {
+            "title": "Chronofy Version",
+            "type": "string"
+          },
+          "results": {
+            "description": "One decision per record, in request order.",
+            "items": {
+              "$ref": "#/$defs/Decision"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "ranked_ids": {
+            "description": "Accepted IDs by decreasing score then ID.",
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "title": "Ranked Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "chronofy_version",
+          "results",
+          "ranked_ids"
+        ],
+        "title": "Ranking",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "verify_reasoning_trace",
+      "description": "Verify ordered evidence ID lists using Chronofy STL. Rejected gates contribute zero. Checks temporal support only. Supply citation IDs without private reasoning text.",
+      "inputSchema": {
+        "$defs": {
+          "Evidence": {
+            "additionalProperties": false,
+            "description": "One independently identified version. Both intervals are start-inclusive, end-exclusive.",
+            "properties": {
+              "id": {
+                "description": "Unique version key for this request.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "description": "Opaque provenance label. Use a non-secret alias.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "observed_at": {
+                "description": "Observation time and origin for the age calculation.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Observed At",
+                "type": "string"
+              },
+              "known_from": {
+                "description": "First cutoff at which this version is known.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Known From",
+                "type": "string"
+              },
+              "valid_from": {
+                "description": "First target instant this version applies to.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Valid From",
+                "type": "string"
+              },
+              "published_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Publication instant, if any.",
+                "title": "Published At"
+              },
+              "known_until": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of supersession.",
+                "title": "Known Until"
+              },
+              "valid_to": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "End of applicability.",
+                "title": "Valid To"
+              },
+              "withdrawn_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of retraction.",
+                "title": "Withdrawn At"
+              },
+              "source_quality": {
+                "default": 1.0,
+                "description": "Caller-supplied weight before decay.",
+                "maximum": 1,
+                "minimum": 0,
+                "title": "Source Quality",
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "observed_at",
+              "known_from",
+              "valid_from"
+            ],
+            "title": "Evidence",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "description": "Knowledge cutoff and scoring instant.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "description": "Target of the question, independent of the cutoff.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/$defs/Evidence"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          },
+          "steps": {
+            "description": "Ordered citation lists using evidence IDs only.",
+            "items": {
+              "items": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              "maxItems": 16,
+              "minItems": 1,
+              "type": "array"
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "evidence",
+          "steps"
+        ],
+        "title": "TraceRequest",
+        "type": "object"
+      },
+      "outputSchema": {
+        "$defs": {
+          "Decision": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "eligible": {
+                "description": "Passes every hard temporal condition.",
+                "title": "Eligible",
+                "type": "boolean"
+              },
+              "score": {
+                "anyOf": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Source-weighted decay score, null if ineligible.",
+                "title": "Score"
+              },
+              "accepted": {
+                "description": "Eligible and at or above the policy threshold.",
+                "title": "Accepted",
+                "type": "boolean"
+              },
+              "reasons": {
+                "description": "All hard failures or the score failure, if any.",
+                "items": {
+                  "enum": [
+                    "observed_after_cutoff",
+                    "published_after_cutoff",
+                    "not_yet_known",
+                    "superseded",
+                    "withdrawn",
+                    "not_yet_valid",
+                    "no_longer_valid",
+                    "ttl_expired",
+                    "zero_quality",
+                    "below_threshold"
+                  ],
+                  "type": "string"
+                },
+                "title": "Reasons",
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "eligible",
+              "score",
+              "accepted",
+              "reasons"
+            ],
+            "title": "Decision",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "format": "date-time",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "chronofy_version": {
+            "title": "Chronofy Version",
+            "type": "string"
+          },
+          "results": {
+            "description": "One decision per record, in request order.",
+            "items": {
+              "$ref": "#/$defs/Decision"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "items": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              "maxItems": 16,
+              "minItems": 1,
+              "type": "array"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "step_validity": {
+            "items": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "title": "Step Validity",
+            "type": "array"
+          },
+          "robustness": {
+            "description": "Lowest step score minus the threshold.",
+            "title": "Robustness",
+            "type": "number"
+          },
+          "satisfied": {
+            "title": "Satisfied",
+            "type": "boolean"
+          },
+          "weakest_step_index": {
+            "description": "Zero-based index of the first minimum step score.",
+            "minimum": 0,
+            "title": "Weakest Step Index",
+            "type": "integer"
+          },
+          "weakest_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+            "title": "Weakest Id",
+            "type": "string"
+          },
+          "output_confidence_bound": {
+            "description": "Minimum gated score over cited versions.",
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Output Confidence Bound",
+            "type": "number"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "chronofy_version",
+          "results",
+          "steps",
+          "step_validity",
+          "robustness",
+          "satisfied",
+          "weakest_step_index",
+          "weakest_id",
+          "output_confidence_bound"
+        ],
+        "title": "TraceReport",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "recommend_refresh",
+      "description": "Suggest eligible evidence to reassess below threshold. Separate hard exclusions. No records are retrieved or updated.",
+      "inputSchema": {
+        "$defs": {
+          "Evidence": {
+            "additionalProperties": false,
+            "description": "One independently identified version. Both intervals are start-inclusive, end-exclusive.",
+            "properties": {
+              "id": {
+                "description": "Unique version key for this request.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "description": "Opaque provenance label. Use a non-secret alias.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "observed_at": {
+                "description": "Observation time and origin for the age calculation.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Observed At",
+                "type": "string"
+              },
+              "known_from": {
+                "description": "First cutoff at which this version is known.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Known From",
+                "type": "string"
+              },
+              "valid_from": {
+                "description": "First target instant this version applies to.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Valid From",
+                "type": "string"
+              },
+              "published_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Publication instant, if any.",
+                "title": "Published At"
+              },
+              "known_until": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of supersession.",
+                "title": "Known Until"
+              },
+              "valid_to": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "End of applicability.",
+                "title": "Valid To"
+              },
+              "withdrawn_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of retraction.",
+                "title": "Withdrawn At"
+              },
+              "source_quality": {
+                "default": 1.0,
+                "description": "Caller-supplied weight before decay.",
+                "maximum": 1,
+                "minimum": 0,
+                "title": "Source Quality",
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "observed_at",
+              "known_from",
+              "valid_from"
+            ],
+            "title": "Evidence",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Evaluate a bounded batch at two explicit instants with known UTC offsets.",
+        "properties": {
+          "as_of": {
+            "description": "Knowledge cutoff and scoring instant.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "description": "Target of the question, independent of the cutoff.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/$defs/Evidence"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "evidence"
+        ],
+        "title": "Request",
+        "type": "object"
+      },
+      "outputSchema": {
+        "$defs": {
+          "Decision": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "eligible": {
+                "description": "Passes every hard temporal condition.",
+                "title": "Eligible",
+                "type": "boolean"
+              },
+              "score": {
+                "anyOf": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Source-weighted decay score, null if ineligible.",
+                "title": "Score"
+              },
+              "accepted": {
+                "description": "Eligible and at or above the policy threshold.",
+                "title": "Accepted",
+                "type": "boolean"
+              },
+              "reasons": {
+                "description": "All hard failures or the score failure, if any.",
+                "items": {
+                  "enum": [
+                    "observed_after_cutoff",
+                    "published_after_cutoff",
+                    "not_yet_known",
+                    "superseded",
+                    "withdrawn",
+                    "not_yet_valid",
+                    "no_longer_valid",
+                    "ttl_expired",
+                    "zero_quality",
+                    "below_threshold"
+                  ],
+                  "type": "string"
+                },
+                "title": "Reasons",
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "eligible",
+              "score",
+              "accepted",
+              "reasons"
+            ],
+            "title": "Decision",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "format": "date-time",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "chronofy_version": {
+            "title": "Chronofy Version",
+            "type": "string"
+          },
+          "results": {
+            "description": "One decision per record, in request order.",
+            "items": {
+              "$ref": "#/$defs/Decision"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "refresh_ids": {
+            "description": "Eligible records below threshold.",
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "title": "Refresh Ids",
+            "type": "array"
+          },
+          "excluded_ids": {
+            "description": "Hard failures. Seek applicable versions.",
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "title": "Excluded Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "chronofy_version",
+          "results",
+          "refresh_ids",
+          "excluded_ids"
+        ],
+        "title": "Refresh",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "explain_validity",
+      "description": "Show each version's UTC provenance, signed age, individual temporal checks, scoring formula and decision.",
+      "inputSchema": {
+        "$defs": {
+          "Evidence": {
+            "additionalProperties": false,
+            "description": "One independently identified version. Both intervals are start-inclusive, end-exclusive.",
+            "properties": {
+              "id": {
+                "description": "Unique version key for this request.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "description": "Opaque provenance label. Use a non-secret alias.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "observed_at": {
+                "description": "Observation time and origin for the age calculation.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Observed At",
+                "type": "string"
+              },
+              "known_from": {
+                "description": "First cutoff at which this version is known.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Known From",
+                "type": "string"
+              },
+              "valid_from": {
+                "description": "First target instant this version applies to.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Valid From",
+                "type": "string"
+              },
+              "published_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Publication instant, if any.",
+                "title": "Published At"
+              },
+              "known_until": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of supersession.",
+                "title": "Known Until"
+              },
+              "valid_to": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "End of applicability.",
+                "title": "Valid To"
+              },
+              "withdrawn_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of retraction.",
+                "title": "Withdrawn At"
+              },
+              "source_quality": {
+                "default": 1.0,
+                "description": "Caller-supplied weight before decay.",
+                "maximum": 1,
+                "minimum": 0,
+                "title": "Source Quality",
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "observed_at",
+              "known_from",
+              "valid_from"
+            ],
+            "title": "Evidence",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Evaluate a bounded batch at two explicit instants with known UTC offsets.",
+        "properties": {
+          "as_of": {
+            "description": "Knowledge cutoff and scoring instant.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "description": "Target of the question, independent of the cutoff.",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/$defs/Evidence"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "evidence"
+        ],
+        "title": "Request",
+        "type": "object"
+      },
+      "outputSchema": {
+        "$defs": {
+          "Checks": {
+            "additionalProperties": false,
+            "properties": {
+              "observed": {
+                "title": "Observed",
+                "type": "boolean"
+              },
+              "published": {
+                "title": "Published",
+                "type": "boolean"
+              },
+              "known": {
+                "title": "Known",
+                "type": "boolean"
+              },
+              "not_superseded": {
+                "title": "Not Superseded",
+                "type": "boolean"
+              },
+              "not_withdrawn": {
+                "title": "Not Withdrawn",
+                "type": "boolean"
+              },
+              "valid_started": {
+                "title": "Valid Started",
+                "type": "boolean"
+              },
+              "valid_unended": {
+                "title": "Valid Unended",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "observed",
+              "published",
+              "known",
+              "not_superseded",
+              "not_withdrawn",
+              "valid_started",
+              "valid_unended"
+            ],
+            "title": "Checks",
+            "type": "object"
+          },
+          "Decision": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "eligible": {
+                "description": "Passes every hard temporal condition.",
+                "title": "Eligible",
+                "type": "boolean"
+              },
+              "score": {
+                "anyOf": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Source-weighted decay score, null if ineligible.",
+                "title": "Score"
+              },
+              "accepted": {
+                "description": "Eligible and at or above the policy threshold.",
+                "title": "Accepted",
+                "type": "boolean"
+              },
+              "reasons": {
+                "description": "All hard failures or the score failure, if any.",
+                "items": {
+                  "enum": [
+                    "observed_after_cutoff",
+                    "published_after_cutoff",
+                    "not_yet_known",
+                    "superseded",
+                    "withdrawn",
+                    "not_yet_valid",
+                    "no_longer_valid",
+                    "ttl_expired",
+                    "zero_quality",
+                    "below_threshold"
+                  ],
+                  "type": "string"
+                },
+                "title": "Reasons",
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "eligible",
+              "score",
+              "accepted",
+              "reasons"
+            ],
+            "title": "Decision",
+            "type": "object"
+          },
+          "Evidence": {
+            "additionalProperties": false,
+            "description": "One independently identified version. Both intervals are start-inclusive, end-exclusive.",
+            "properties": {
+              "id": {
+                "description": "Unique version key for this request.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Id",
+                "type": "string"
+              },
+              "source": {
+                "description": "Opaque provenance label. Use a non-secret alias.",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "title": "Source",
+                "type": "string"
+              },
+              "observed_at": {
+                "description": "Observation time and origin for the age calculation.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Observed At",
+                "type": "string"
+              },
+              "known_from": {
+                "description": "First cutoff at which this version is known.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Known From",
+                "type": "string"
+              },
+              "valid_from": {
+                "description": "First target instant this version applies to.",
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "title": "Valid From",
+                "type": "string"
+              },
+              "published_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Publication instant, if any.",
+                "title": "Published At"
+              },
+              "known_until": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of supersession.",
+                "title": "Known Until"
+              },
+              "valid_to": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "End of applicability.",
+                "title": "Valid To"
+              },
+              "withdrawn_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Cutoff of retraction.",
+                "title": "Withdrawn At"
+              },
+              "source_quality": {
+                "default": 1.0,
+                "description": "Caller-supplied weight before decay.",
+                "maximum": 1,
+                "minimum": 0,
+                "title": "Source Quality",
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "observed_at",
+              "known_from",
+              "valid_from"
+            ],
+            "title": "Evidence",
+            "type": "object"
+          },
+          "Explanation": {
+            "additionalProperties": false,
+            "properties": {
+              "record": {
+                "$ref": "#/$defs/Evidence"
+              },
+              "age_seconds": {
+                "description": "Signed elapsed seconds from observation to cutoff.",
+                "title": "Age Seconds",
+                "type": "number"
+              },
+              "checks": {
+                "$ref": "#/$defs/Checks"
+              },
+              "formula": {
+                "title": "Formula",
+                "type": "string"
+              }
+            },
+            "required": [
+              "record",
+              "age_seconds",
+              "checks",
+              "formula"
+            ],
+            "title": "Explanation",
+            "type": "object"
+          },
+          "Policy": {
+            "additionalProperties": false,
+            "description": "A single scoring curve for the entire batch. Durations use seconds.",
+            "properties": {
+              "curve": {
+                "enum": [
+                  "ttl",
+                  "half_life"
+                ],
+                "title": "Curve",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Lifetime or half-life, in seconds.",
+                "maximum": 315360000,
+                "minimum": 1,
+                "title": "Seconds",
+                "type": "integer"
+              },
+              "threshold": {
+                "default": 0.5,
+                "description": "Inclusive minimum score after hard eligibility.",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "title": "Threshold",
+                "type": "number"
+              }
+            },
+            "required": [
+              "curve",
+              "seconds"
+            ],
+            "title": "Policy",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "valid_at": {
+            "format": "date-time",
+            "title": "Valid At",
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/$defs/Policy"
+          },
+          "chronofy_version": {
+            "title": "Chronofy Version",
+            "type": "string"
+          },
+          "results": {
+            "description": "One decision per record, in request order.",
+            "items": {
+              "$ref": "#/$defs/Decision"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "explanations": {
+            "items": {
+              "$ref": "#/$defs/Explanation"
+            },
+            "title": "Explanations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "valid_at",
+          "policy",
+          "chronofy_version",
+          "results",
+          "explanations"
+        ],
+        "title": "Explained",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

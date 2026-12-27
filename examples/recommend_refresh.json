@@ -1,0 +1,52 @@
+{
+  "name": "recommend_refresh",
+  "arguments": {
+    "as_of": "2026-05-12T18:00:00Z",
+    "valid_at": "2026-05-12T18:00:00Z",
+    "evidence": [
+      {
+        "id": "west-1750",
+        "source": "steward",
+        "observed_at": "2026-05-12T17:50:00Z",
+        "known_from": "2026-05-12T17:50:00Z",
+        "valid_from": "2026-05-12T17:50:00Z"
+      },
+      {
+        "id": "west-1755",
+        "source": "steward",
+        "observed_at": "2026-05-12T17:55:00Z",
+        "known_from": "2026-05-12T17:55:00Z",
+        "valid_from": "2026-05-12T17:55:00Z"
+      },
+      {
+        "id": "west-1800",
+        "source": "counter",
+        "observed_at": "2026-05-12T18:00:00Z",
+        "known_from": "2026-05-12T18:00:00Z",
+        "valid_from": "2026-05-12T18:00:00Z",
+        "source_quality": 0.8
+      },
+      {
+        "id": "west-embargo",
+        "source": "counter",
+        "observed_at": "2026-05-12T17:59:00Z",
+        "known_from": "2026-05-12T17:59:00Z",
+        "valid_from": "2026-05-12T17:59:00Z",
+        "published_at": "2026-05-12T18:02:00Z"
+      },
+      {
+        "id": "west-test",
+        "source": "counter",
+        "observed_at": "2026-05-12T17:59:00Z",
+        "known_from": "2026-05-12T17:59:00Z",
+        "valid_from": "2026-05-12T17:59:00Z",
+        "withdrawn_at": "2026-05-12T18:00:00Z"
+      }
+    ],
+    "policy": {
+      "curve": "ttl",
+      "seconds": 600,
+      "threshold": 0.5
+    }
+  }
+}

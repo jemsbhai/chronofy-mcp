@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.jemsbhai/chronofy-mcp",
+  "title": "Chronofy MCP",
+  "description": "Check temporal eligibility, rank evidence and flag stale records with Chronofy.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/jemsbhai/chronofy-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "chronofy-mcp",
+      "version": "0.1.0",
+      "transport": {"type": "stdio"}
+    }
+  ]
+}

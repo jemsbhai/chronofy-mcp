@@ -1,0 +1,45 @@
+{
+  "name": "verify_reasoning_trace",
+  "arguments": {
+    "as_of": "2026-05-12T18:00:00Z",
+    "valid_at": "2026-05-12T18:00:00Z",
+    "evidence": [
+      {
+        "id": "west-1800",
+        "source": "counter",
+        "observed_at": "2026-05-12T18:00:00Z",
+        "known_from": "2026-05-12T18:00:00Z",
+        "valid_from": "2026-05-12T18:00:00Z",
+        "source_quality": 0.8
+      },
+      {
+        "id": "west-1755",
+        "source": "steward",
+        "observed_at": "2026-05-12T17:55:00Z",
+        "known_from": "2026-05-12T17:55:00Z",
+        "valid_from": "2026-05-12T17:55:00Z"
+      },
+      {
+        "id": "west-1750",
+        "source": "steward",
+        "observed_at": "2026-05-12T17:50:00Z",
+        "known_from": "2026-05-12T17:50:00Z",
+        "valid_from": "2026-05-12T17:50:00Z"
+      }
+    ],
+    "policy": {
+      "curve": "half_life",
+      "seconds": 300,
+      "threshold": 0.5
+    },
+    "steps": [
+      [
+        "west-1800",
+        "west-1755"
+      ],
+      [
+        "west-1750"
+      ]
+    ]
+  }
+}
